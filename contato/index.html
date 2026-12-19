@@ -269,6 +269,20 @@
 
   document.getElementById('sheetClose').addEventListener('click', hideMessages);
 
+  // Modo diagnóstico: abra a página com ?debug no endereço para ver o motivo técnico da falha.
+  const DEBUG = new URLSearchParams(location.search).has('debug');
+  if (DEBUG) CONFIG.tempoSheetMs = 40000;
+
+  async function diagnosticar() {
+    try {
+      // "no-cors": só confirma se o servidor é alcançável, sem exigir CORS.
+      await fetch(CONFIG.endpoint, { method: 'GET', mode: 'no-cors', cache: 'no-store' });
+      return 'o servidor respondeu, mas o navegador bloqueou a resposta (CORS). Republique o Worker e confira se ALLOWED_ORIGINS inclui ' + location.origin;
+    } catch (e) {
+      return 'não foi possível alcançar ' + CONFIG.endpoint + ' (endereço errado, Worker sem rota workers.dev ou bloqueio do navegador/extensão)';
+    }
+  }
+
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!form.reportValidity()) return;
@@ -300,8 +314,10 @@
         showMessage('error', (data && data.message) || CONFIG.textoFalhaPadrao);
       }
     } catch (err) {
-      console.error('Falha ao chamar o Worker:', err);
-      showMessage('error', location.protocol === 'file:' ? CONFIG.textoArquivoLocal : CONFIG.textoSemConexao);
+      console.error('Falha ao chamar o endpoint:', err);
+      let texto = location.protocol === 'file:' ? CONFIG.textoArquivoLocal : CONFIG.textoSemConexao;
+      if (DEBUG) texto += ' [diagnóstico: ' + await diagnosticar() + ']';
+      showMessage('error', texto);
     } finally {
       setLoading(false);                        // reativa o botão com o texto original
     }
